@@ -3,7 +3,7 @@ package net.zhaiji.kubejscurios.mixin;
 import com.google.gson.JsonObject;
 import dev.latvian.mods.kubejs.generator.KubeDataGenerator;
 import dev.latvian.mods.kubejs.generator.KubeResourceGenerator;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.zhaiji.kubejscurios.kubejs.CurioDataValidator;
 import net.zhaiji.kubejscurios.kubejs.CurioEntityBuilder;
 import net.zhaiji.kubejscurios.kubejs.CurioSlotBuilder;
@@ -19,7 +19,7 @@ public interface KubeDataGeneratorMixin extends KubeResourceGenerator {
 
     default void addCurioSlot(String slot, JsonObject options) {
         JsonObject data = CurioDataValidator.validateSlot(slot, options);
-        json(ResourceLocation.fromNamespaceAndPath("kubejs", "curios/slots/" + slot), data);
+        json(Identifier.fromNamespaceAndPath("kubejs", "curios/slots/" + slot), data);
     }
 
     default CurioEntityBuilder addCurioEntity(String fileName) {
@@ -30,6 +30,6 @@ public interface KubeDataGeneratorMixin extends KubeResourceGenerator {
 
     default void addCurioEntity(String fileName, JsonObject options) {
         JsonObject data = CurioDataValidator.validateEntity(fileName, options);
-        json(ResourceLocation.fromNamespaceAndPath("kubejs", "curios/entities/" + fileName), data);
+        json(Identifier.fromNamespaceAndPath("kubejs", "curios/entities/" + fileName), data);
     }
 }

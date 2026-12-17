@@ -7,11 +7,11 @@ import dev.latvian.mods.kubejs.script.TypeWrapperRegistry;
 import dev.latvian.mods.rhino.BaseFunction;
 import dev.latvian.mods.rhino.type.TypeInfo;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.ModelResourceLocation;
-import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.loading.FMLLoader;
 import net.zhaiji.kubejscurios.curios.CapabilityCurios;
 import net.zhaiji.kubejscurios.curios.ScriptRenderers;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.client.ICurioRenderer;
 
 import java.util.function.Consumer;
@@ -24,7 +24,7 @@ public class KubeJSCuriosPlugin implements KubeJSPlugin {
 
     @Override
     public void afterInit() {
-        if (FMLEnvironment.dist.isClient()) {
+        if (FMLLoader.getCurrent().getDist().isClient()) {
             ScriptRenderers.reload();
         }
     }
@@ -46,9 +46,9 @@ public class KubeJSCuriosPlugin implements KubeJSPlugin {
         bindings.add("CurioCapability", CapabilityCurios.class);
         bindings.add("CuriosJSCapabilityBuilder", CapabilityCurios.CuriosCapabilityBuilder.INSTANCE);
         bindings.add("CuriosApi", CuriosApi.class);
-        if (FMLEnvironment.dist.isClient()) {
+        bindings.add("CuriosSlotTypes", CuriosSlotTypes.class);
+        if (FMLLoader.getCurrent().getDist().isClient()) {
             bindings.add("CuriosRenderer", ICurioRenderer.class);
-            bindings.add("ModelResourceLocation", ModelResourceLocation.class);
             bindings.add("OverlayTexture", OverlayTexture.class);
         }
     }

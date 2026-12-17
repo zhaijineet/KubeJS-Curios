@@ -14,12 +14,12 @@ public abstract class ItemModificationsMixin {
     }
 
     public ItemModificationKubeEvent.ItemModifications setCurioCapability(CapabilityCurios capability) {
-        CurioCapabilities.register(kubejs_curios$self()::item, capability, CurioCapabilities.Mode.SET);
+        CurioCapabilities.modify(kubejs_curios$self(), capability, CurioCapabilities.Mode.SET);
         return kubejs_curios$self();
     }
 
     public ItemModificationKubeEvent.ItemModifications wrapCurioCapability(CapabilityCurios capability) {
-        CurioCapabilities.register(kubejs_curios$self()::item, capability, CurioCapabilities.Mode.WRAP);
+        CurioCapabilities.modify(kubejs_curios$self(), capability, CurioCapabilities.Mode.WRAP);
         return kubejs_curios$self();
     }
 
@@ -28,6 +28,6 @@ public abstract class ItemModificationsMixin {
      */
     @Deprecated
     public void attachCuriosCapability(CapabilityCurios capability) {
-        CurioCapabilities.register(kubejs_curios$self()::item, capability, CurioCapabilities.Mode.LEGACY);
+        CurioCapabilities.modify(kubejs_curios$self(), capability, CurioCapabilities.Mode.LEGACY);
     }
 }

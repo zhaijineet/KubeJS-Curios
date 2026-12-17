@@ -18,11 +18,22 @@ ServerEvents.generateData('after_mods', event => {
 })
 
 ServerEvents.tags('item', event => {
-    event.addCurioTag('test_ring', 'kubejs:scripted_ring', 'minecraft:amethyst_shard').add('minecraft:gold_ingot')
+    event.addCurioTag('test_ring', 'kubejs:scripted_ring', 'minecraft:amethyst_shard', 'minecraft:quartz').add('minecraft:gold_ingot')
+    event.addCurioTag('test_charm', 'minecraft:gold_ingot')
+    event.addCurioTag('test_ring', 'minecraft:copper_ingot')
+    event.addCurioTag('test_charm', 'minecraft:copper_ingot')
+    event.addCurioTag('test_belt', 'minecraft:copper_ingot')
+})
+
+CuriosJSEvents.change(event => {
+    if (event.slotType !== 'test_ring' || event.index !== 0) return
+    if (event.oldStack.id !== 'minecraft:quartz' && event.newStack.id !== 'minecraft:quartz') return
+    let data = event.entity.getPersistentData()
+    data.putInt('changes', data.getIntOr('changes', 0) + 1)
 })
 
 CuriosJSEvents.attributeModifier(event => {
-    if (event.stack.id === 'minecraft:gold_ingot' && event.slotContext.index() === 1) {
+    if (event.stack.id === 'minecraft:gold_ingot' && event.stack.getCount() === 2) {
         event.clearModifiers()
     }
 })

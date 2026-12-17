@@ -1,11 +1,15 @@
 package net.zhaiji.kubejscurios.kubejs;
 
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
+import com.google.common.collect.Multimaps;
 import dev.latvian.mods.kubejs.client.ClientKubeEvent;
 import dev.latvian.mods.kubejs.entity.KubeLivingEntityEvent;
+import dev.latvian.mods.kubejs.event.KubeEvent;
 import net.minecraft.core.Holder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.TriState;
 import net.minecraft.util.Tuple;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
@@ -14,13 +18,14 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.common.util.TriState;
 import net.zhaiji.kubejscurios.curios.CurioRenderer;
 import net.zhaiji.kubejscurios.curios.ScriptRenderers;
+import net.zhaiji.kubejscurios.curios.ScriptSlotPredicate;
+import top.theillusivec4.curios.api.CurioAttributeModifiers;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
 import top.theillusivec4.curios.api.event.DropRulesEvent;
-import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
 import java.util.AbstractList;
@@ -41,44 +46,58 @@ public class KubeJSCuriosEventJS {
         }
     }
 
-    public static class CurioAttributeModifier implements KubeLivingEntityEvent {
+    /**
+     * Curios 15按物品栈查询属性，不再提供佩戴槽位上下文；新增修饰符可用槽位标识限定生效范围。
+     */
+    public static class CurioAttributeModifier implements KubeEvent {
         private final CurioAttributeModifierEvent event;
         public final ItemStack stack;
-        public final SlotContext slotContext;
-        public final ResourceLocation id;
-        public final Multimap<Holder<Attribute>, AttributeModifier> originalModifiers;
+        public final CurioAttributeModifiers defaultModifiers;
 
         public CurioAttributeModifier(CurioAttributeModifierEvent event) {
             this.event = event;
             this.stack = event.getItemStack();
-            this.slotContext = event.getSlotContext();
-            this.id = event.getId();
-            this.originalModifiers = event.getModifiers();
+            this.defaultModifiers = event.getDefaultModifiers();
         }
 
-        public CurioAttributeModifier(ItemStack stack, SlotContext slotContext, ResourceLocation id, Multimap<Holder<Attribute>, AttributeModifier> modifiers) {
-            this(new CurioAttributeModifierEvent(stack, slotContext, id, modifiers));
+        public CurioAttributeModifiers getDefaultModifiers() {
+            return this.event.getDefaultModifiers();
         }
 
-        @Override
-        public LivingEntity getEntity() {
-            return this.slotContext.entity();
+        public List<CurioAttributeModifiers.Entry> getImmutableModifiers() {
+            return this.event.getImmutableModifiers();
         }
 
         public Multimap<Holder<Attribute>, AttributeModifier> getModifiers() {
-            return this.event.getModifiers();
+            Multimap<Holder<Attribute>, AttributeModifier> modifiers = LinkedHashMultimap.create();
+            for (CurioAttributeModifiers.Entry entry : this.event.getImmutableModifiers()) {
+                modifiers.put(entry.attributeHolder(), entry.modifier());
+            }
+            return Multimaps.unmodifiableMultimap(modifiers);
         }
 
-        public boolean addModifier(Holder<Attribute> attribute, AttributeModifier modifier) {
-            return this.event.addModifier(attribute, modifier);
+        public boolean addModifier(Holder<Attribute> attribute, AttributeModifier modifier, String... slots) {
+            return this.event.addModifier(attribute, modifier, ScriptSlotPredicate.of(slots));
+        }
+
+        public void replaceModifier(Holder<Attribute> attribute, AttributeModifier modifier, String... slots) {
+            this.event.replaceModifier(attribute, modifier, ScriptSlotPredicate.of(slots));
+        }
+
+        public boolean removeModifier(Holder<Attribute> attribute, Identifier modifierId) {
+            return this.event.removeModifier(attribute, modifierId);
         }
 
         public boolean removeModifier(Holder<Attribute> attribute, AttributeModifier modifier) {
-            return this.event.removeModifier(attribute, modifier);
+            return removeModifier(attribute, modifier.id());
         }
 
-        public Collection<AttributeModifier> removeAttribute(Holder<Attribute> attribute) {
-            return this.event.removeAttribute(attribute);
+        public boolean removeAttribute(Holder<Attribute> attribute) {
+            return this.event.removeAllModifiersFor(attribute);
+        }
+
+        public boolean removeIf(Predicate<CurioAttributeModifiers.Entry> condition) {
+            return this.event.removeIf(condition);
         }
 
         public void clearModifiers() {
@@ -183,7 +202,7 @@ public class KubeJSCuriosEventJS {
         public final int lootingLevel;
         public final boolean recentlyHit;
         public final ICuriosItemHandler curioHandler;
-        public final List<Tuple<Predicate<ItemStack>, ICurio.DropRule>> overrides;
+        public final List<Tuple<Predicate<ItemStack>, DropRule>> overrides;
 
         public DropRules(DropRulesEvent event) {
             this.event = event;
@@ -195,20 +214,16 @@ public class KubeJSCuriosEventJS {
             this.overrides = new Overrides(event);
         }
 
-        public DropRules(LivingEntity entity, DamageSource source, int lootingLevel, boolean recentlyHit, ICuriosItemHandler curioHandler) {
-            this(new DropRulesEvent(entity, curioHandler, source, lootingLevel, recentlyHit));
-        }
-
         @Override
         public LivingEntity getEntity() {
             return this.entity;
         }
 
-        public void addOverride(Predicate<ItemStack> predicate, ICurio.DropRule dropRule) {
+        public void addOverride(Predicate<ItemStack> predicate, DropRule dropRule) {
             this.event.addOverride(predicate, dropRule);
         }
 
-        private static class Overrides extends AbstractList<Tuple<Predicate<ItemStack>, ICurio.DropRule>> {
+        private static class Overrides extends AbstractList<Tuple<Predicate<ItemStack>, DropRule>> {
             private final DropRulesEvent event;
 
             private Overrides(DropRulesEvent event) {
@@ -216,7 +231,7 @@ public class KubeJSCuriosEventJS {
             }
 
             @Override
-            public Tuple<Predicate<ItemStack>, ICurio.DropRule> get(int index) {
+            public Tuple<Predicate<ItemStack>, DropRule> get(int index) {
                 return this.event.getOverrides().get(index);
             }
 
@@ -226,7 +241,7 @@ public class KubeJSCuriosEventJS {
             }
 
             @Override
-            public boolean add(Tuple<Predicate<ItemStack>, ICurio.DropRule> element) {
+            public boolean add(Tuple<Predicate<ItemStack>, DropRule> element) {
                 this.event.addOverride(element.getA(), element.getB());
                 return true;
             }

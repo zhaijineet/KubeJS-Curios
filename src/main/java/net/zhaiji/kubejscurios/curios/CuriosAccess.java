@@ -2,13 +2,17 @@ package net.zhaiji.kubejscurios.curios;
 
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.Multimap;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.CuriosCapability;
+import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.SlotResult;
 import top.theillusivec4.curios.api.type.ISlotType;
@@ -33,20 +37,24 @@ public final class CuriosAccess {
         this.entity = entity;
     }
 
+    private boolean isClient() {
+        return entity.level().isClientSide();
+    }
+
     public Optional<ISlotType> findRegisteredSlotType(String slot) {
-        return CuriosApi.getSlot(slot, entity.level());
+        return Optional.ofNullable(CuriosSlotTypes.getSlotType(slot, isClient()));
     }
 
     public Map<String, ISlotType> getRegisteredSlotTypes() {
-        return CuriosApi.getSlots(entity.level());
+        return CuriosSlotTypes.getSlotTypes(isClient());
     }
 
     public Map<String, ISlotType> getEntitySlotTypes() {
-        return CuriosApi.getEntitySlots(entity);
+        return CuriosSlotTypes.getDefaultEntitySlotTypes(entity);
     }
 
     public Map<String, ISlotType> getSlotTypesForStack(ItemStack stack) {
-        return CuriosApi.getItemStackSlots(stack, entity.level());
+        return CuriosSlotTypes.getItemSlotTypes(stack, isClient());
     }
 
     public Optional<ICurio> findCapability(ItemStack stack) {
@@ -91,6 +99,17 @@ public final class CuriosAccess {
 
     public IItemHandlerModifiable requireEquipmentHandler() {
         return requireInventory().getEquippedCurios();
+    }
+
+    /**
+     * 通过Curios的物品资源处理器能力读取同一批已装备的饰品栈，供使用ResourceHandler的接口调用。
+     */
+    public Optional<ResourceHandler<ItemResource>> findResourceHandler() {
+        return Optional.ofNullable(entity.getCapability(CuriosCapability.ITEM_HANDLER));
+    }
+
+    public ResourceHandler<ItemResource> requireResourceHandler() {
+        return findResourceHandler().orElseThrow(() -> new IllegalStateException("Entity has no Curios resource handler: " + entity));
     }
 
     public boolean isEquippedItem(Item item) {
@@ -138,20 +157,20 @@ public final class CuriosAccess {
     /**
      * 使用修饰符的来源槽位生成标识，来源不必与容量变化的目标槽位相同。
      */
-    public ResourceLocation slotId(String slot, int index) {
+    public Identifier slotId(String slot, int index) {
         if (index < 0) throw new IllegalArgumentException("Slot index must be non-negative");
         return CuriosApi.getSlotId(new SlotContext(slot, entity, index, false, true));
     }
 
-    public void addPermanentSlotModifier(String slot, ResourceLocation identifier, double amount, AttributeModifier.Operation operation) {
+    public void addPermanentSlotModifier(String slot, Identifier identifier, double amount, AttributeModifier.Operation operation) {
         requireInventory().addPermanentSlotModifier(slot, identifier, amount, operation);
     }
 
-    public void addTransientSlotModifier(String slot, ResourceLocation identifier, double amount, AttributeModifier.Operation operation) {
+    public void addTransientSlotModifier(String slot, Identifier identifier, double amount, AttributeModifier.Operation operation) {
         requireInventory().addTransientSlotModifier(slot, identifier, amount, operation);
     }
 
-    public void removeSlotModifier(String slot, ResourceLocation identifier) {
+    public void removeSlotModifier(String slot, Identifier identifier) {
         requireInventory().removeSlotModifier(slot, identifier);
     }
 
@@ -175,7 +194,7 @@ public final class CuriosAccess {
         return findInventory().map(ICuriosItemHandler::getModifiers).orElse(ImmutableMultimap.of());
     }
 
-    public Map<ResourceLocation, AttributeModifier> getSlotModifiers(String slot) {
+    public Map<Identifier, AttributeModifier> getSlotModifiers(String slot) {
         return findSlotHandler(slot).map(ICurioStacksHandler::getModifiers).orElse(Map.of());
     }
 

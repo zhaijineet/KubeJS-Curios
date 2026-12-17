@@ -1,8 +1,8 @@
 package net.zhaiji.kubejscurios.kubejs;
 
 import com.google.gson.JsonObject;
-import net.minecraft.resources.ResourceLocation;
-import top.theillusivec4.curios.api.type.capability.ICurio;
+import net.minecraft.resources.Identifier;
+import top.theillusivec4.curios.api.common.DropRule;
 
 import java.util.Objects;
 
@@ -39,20 +39,20 @@ public final class CurioSlotBuilder {
         return this;
     }
 
-    public CurioSlotBuilder icon(ResourceLocation icon) {
+    public CurioSlotBuilder icon(Identifier icon) {
         data.addProperty("icon", Objects.requireNonNull(icon, "icon").toString());
         return this;
     }
 
-    public CurioSlotBuilder validators(ResourceLocation... validators) {
-        for (ResourceLocation validator : Objects.requireNonNull(validators, "validators")) {
+    public CurioSlotBuilder validators(Identifier... validators) {
+        for (Identifier validator : Objects.requireNonNull(validators, "validators")) {
             CurioDataValidator.appendUnique(data, "validators", Objects.requireNonNull(validator, "validator").toString());
         }
         return this;
     }
 
-    public CurioSlotBuilder dropRule(ICurio.DropRule dropRule) {
-        data.addProperty("drop_rule", Objects.requireNonNull(dropRule, "dropRule").name());
+    public CurioSlotBuilder dropRule(DropRule dropRule) {
+        data.addProperty("drop_rule", Objects.requireNonNull(dropRule, "dropRule").getSerializedName());
         return this;
     }
 

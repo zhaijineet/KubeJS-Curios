@@ -3,34 +3,39 @@ package net.zhaiji.kubejscurios.event;
 import dev.latvian.mods.kubejs.event.EventResult;
 import dev.latvian.mods.kubejs.script.ScriptType;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.util.thread.EffectiveSide;
+import net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent;
+import net.zhaiji.kubejscurios.curios.CurioCapabilities;
 import net.zhaiji.kubejscurios.kubejs.KubeJSCuriosEventJS;
 import net.zhaiji.kubejscurios.kubejs.KubeJSCuriosEvents;
-import top.theillusivec4.curios.api.event.*;
+import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
+import top.theillusivec4.curios.api.event.CurioCanEquipEvent;
+import top.theillusivec4.curios.api.event.CurioCanUnequipEvent;
+import top.theillusivec4.curios.api.event.CurioChangeEvent;
+import top.theillusivec4.curios.api.event.CurioDropsEvent;
+import top.theillusivec4.curios.api.event.DropRulesEvent;
+import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
 
-public class EventHandler {
-    public static void addGameBusListener(IEventBus gameEventBus) {
-        gameEventBus.addListener(EventHandler::CurioAttributeModifierEvent);
-        gameEventBus.addListener(EventHandler::CurioCanEquipEvent);
-        gameEventBus.addListener(EventHandler::CurioCanUnequipEvent);
-        gameEventBus.addListener(EventHandler::CurioChangeEvent);
-        gameEventBus.addListener(EventHandler::CurioDropsEvent);
-        gameEventBus.addListener(EventHandler::DropRulesEvent);
-        gameEventBus.addListener(EventHandler::SlotModifiersUpdatedEvent);
-    }
-
+public class CommonEventHandler {
     private static ScriptType scriptType(LivingEntity entity) {
         return entity != null && !entity.level().isClientSide() ? ScriptType.SERVER : ScriptType.CLIENT;
     }
 
-    public static void CurioAttributeModifierEvent(CurioAttributeModifierEvent event) {
+    public static void handlerDefaultDataComponentsBoundEvent(DefaultDataComponentsBoundEvent event) {
+        CurioCapabilities.bind(event.shouldUpdateStaticData());
+    }
+
+    /**
+     * 属性事件不再携带佩戴者与槽位，改按当前逻辑端分发脚本。
+     */
+    public static void handlerCurioAttributeModifierEvent(CurioAttributeModifierEvent event) {
         KubeJSCuriosEvents.ATTRIBUTE_MODIFIER.post(
-                scriptType(event.getSlotContext().entity()),
+                EffectiveSide.get().isServer() ? ScriptType.SERVER : ScriptType.CLIENT,
                 new KubeJSCuriosEventJS.CurioAttributeModifier(event)
         );
     }
 
-    public static void CurioCanEquipEvent(CurioCanEquipEvent event) {
+    public static void handlerCurioCanEquipEvent(CurioCanEquipEvent event) {
         KubeJSCuriosEventJS.CurioCanEquip evt = new KubeJSCuriosEventJS.CurioCanEquip(
                 event.getEntity(),
                 event.getSlotContext(),
@@ -43,7 +48,7 @@ public class EventHandler {
         }
     }
 
-    public static void CurioCanUnequipEvent(CurioCanUnequipEvent event) {
+    public static void handlerCurioCanUnequipEvent(CurioCanUnequipEvent event) {
         KubeJSCuriosEventJS.CurioCanUnequip evt = new KubeJSCuriosEventJS.CurioCanUnequip(
                 event.getEntity(),
                 event.getSlotContext(),
@@ -56,19 +61,27 @@ public class EventHandler {
         }
     }
 
-    public static void CurioChangeEvent(CurioChangeEvent event) {
+    public static void handlerCurioChangeEvent$Item(CurioChangeEvent.Item event) {
+        postChange(event);
+    }
+
+    public static void handlerCurioChangeEvent$State(CurioChangeEvent.State event) {
+        postChange(event);
+    }
+
+    private static void postChange(CurioChangeEvent event) {
         KubeJSCuriosEvents.CHANGE.post(
                 new KubeJSCuriosEventJS.CurioChange(
                         event.getEntity(),
-                        event.getIdentifier(),
-                        event.getSlotIndex(),
+                        event.getSlotContext().identifier(),
+                        event.getSlotContext().index(),
                         event.getFrom(),
                         event.getTo()
                 )
         );
     }
 
-    public static void CurioDropsEvent(CurioDropsEvent event) {
+    public static void handlerCurioDropsEvent(CurioDropsEvent event) {
         EventResult eventResult = KubeJSCuriosEvents.DROPS.post(
                 new KubeJSCuriosEventJS.CurioDrops(
                         event.getEntity(),
@@ -84,11 +97,11 @@ public class EventHandler {
         }
     }
 
-    public static void DropRulesEvent(DropRulesEvent event) {
+    public static void handlerDropRulesEvent(DropRulesEvent event) {
         KubeJSCuriosEvents.DROP_RULES.post(new KubeJSCuriosEventJS.DropRules(event));
     }
 
-    public static void SlotModifiersUpdatedEvent(SlotModifiersUpdatedEvent event) {
+    public static void handlerSlotModifiersUpdatedEvent(SlotModifiersUpdatedEvent event) {
         KubeJSCuriosEvents.SLOT_MODIFIER_UPDATED.post(
                 scriptType(event.getEntity()),
                 new KubeJSCuriosEventJS.SlotModifiersUpdated(

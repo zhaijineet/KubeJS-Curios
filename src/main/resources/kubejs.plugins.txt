@@ -1,2 +1,3 @@
 net.zhaiji.kubejscurios.kubejs.KubeJSCuriosPlugin
-net.zhaiji.kubejscurios.kubejs.CuriosProbeJSPlugin probejs
+# TODO: ProbeJS支持26.1.2并完成验证后启用。
+# net.zhaiji.kubejscurios.kubejs.CuriosProbeJSPlugin probejs

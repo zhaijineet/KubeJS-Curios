@@ -1,5 +1,7 @@
 package net.zhaiji.kubejscurios.curios;
 
+import dev.latvian.mods.kubejs.item.ItemModificationKubeEvent;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.type.capability.ICurio;
@@ -22,7 +24,9 @@ public final class CurioCapabilities {
     private record Registration(Supplier<Item> item, Layer layer) {
     }
 
-    private static final List<Registration> PENDING = new ArrayList<>();
+    private static final List<Registration> STARTUP = new ArrayList<>();
+    private static final List<Registration> MODIFICATIONS = new ArrayList<>();
+    private static HolderLookup.Provider pendingRegistries;
     private static volatile Map<Item, List<Layer>> definitions = Map.of();
 
     private CurioCapabilities() {
@@ -30,22 +34,38 @@ public final class CurioCapabilities {
 
     public static void register(Supplier<Item> item, CapabilityCurios capability, Mode mode) {
         Objects.requireNonNull(capability, "Expected CurioCapability.create()");
-        PENDING.add(new Registration(item, new Layer(capability, mode)));
+        STARTUP.add(new Registration(item, new Layer(capability, mode)));
     }
 
-    // ItemBuilder在注册完成前不可解引用。按脚本声明顺序合并新建和修改事件。
-    public static void load() {
-        if (PENDING.isEmpty()) return;
-        Map<Item, List<Layer>> resolved = new IdentityHashMap<>();
-        for (Registration registration : PENDING) {
-            List<Layer> layers = resolved.computeIfAbsent(registration.item().get(), item -> new ArrayList<>());
-            Layer layer = registration.layer();
-            if (layer.mode() != Mode.WRAP) layers.clear();
-            layers.add(layer);
+    // 组件初始化会在数据包重载时重新执行。新一轮构建不能沿用上次未成功绑定的回调。
+    public static void modify(ItemModificationKubeEvent.ItemModifications item, CapabilityCurios capability, Mode mode) {
+        Objects.requireNonNull(capability, "Expected CurioCapability.create()");
+        if (pendingRegistries != item.registries()) {
+            MODIFICATIONS.clear();
+            pendingRegistries = item.registries();
         }
-        resolved.replaceAll((item, layers) -> List.copyOf(layers));
-        definitions = resolved;
-        PENDING.clear();
+        Item target = item.item();
+        MODIFICATIONS.add(new Registration(() -> target, new Layer(capability, mode)));
+    }
+
+    // 此时ItemBuilder已可解引用，且所有延后执行的ItemEvents.modification都已完成。
+    public static void bind(boolean updateStaticData) {
+        if (updateStaticData) {
+            Map<Item, List<Layer>> resolved = new IdentityHashMap<>();
+            STARTUP.forEach(registration -> applyRegistration(resolved, registration));
+            MODIFICATIONS.forEach(registration -> applyRegistration(resolved, registration));
+            resolved.replaceAll((item, layers) -> List.copyOf(layers));
+            definitions = resolved;
+        }
+        MODIFICATIONS.clear();
+        pendingRegistries = null;
+    }
+
+    private static void applyRegistration(Map<Item, List<Layer>> resolved, Registration registration) {
+        List<Layer> layers = resolved.computeIfAbsent(registration.item().get(), item -> new ArrayList<>());
+        Layer layer = registration.layer();
+        if (layer.mode() != Mode.WRAP) layers.clear();
+        layers.add(layer);
     }
 
     public static List<Layer> get(ItemStack stack) {

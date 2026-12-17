@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
 
 import java.util.regex.Pattern;
@@ -94,7 +94,7 @@ public final class CurioDataValidator {
     }
 
     private static void checkId(String key, String value) {
-        if (ResourceLocation.tryParse(value) == null) {
+        if (Identifier.tryParse(value) == null) {
             throw new IllegalArgumentException("参数'" + key + "'不是合法的标识符：" + value);
         }
     }

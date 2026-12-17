@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * 追踪客户端脚本触及的 Curios 渲染器条目，重载前只恢复仍由脚本控制的条目。
+ * 追踪客户端脚本触及的Curios渲染器条目，重载前只恢复仍由脚本控制的条目。
  */
 public final class ScriptRenderers {
     private static final Map<Item, TrackedRenderer> TRACKED = new HashMap<>();
@@ -23,14 +23,14 @@ public final class ScriptRenderers {
     public static void register(Item item, Consumer<CurioRenderer.RenderContext> renderer) {
         Supplier<ICurioRenderer> provider = () -> new CurioRenderer(renderer);
         track(item).provider = provider;
-        CuriosRendererRegistryAccessor.getRendererRegistry().put(item, provider);
-        CuriosRendererRegistryAccessor.getRenderers().put(item, provider.get());
+        CuriosRendererRegistryAccessor.getRegisteredRenderers().put(item, provider);
+        CuriosRendererRegistryAccessor.getLoadedRenderers().put(item, provider.get());
     }
 
     public static void remove(Item item) {
         track(item).provider = null;
-        CuriosRendererRegistryAccessor.getRendererRegistry().remove(item);
-        CuriosRendererRegistryAccessor.getRenderers().remove(item);
+        CuriosRendererRegistryAccessor.getRegisteredRenderers().remove(item);
+        CuriosRendererRegistryAccessor.getLoadedRenderers().remove(item);
     }
 
     public static void reload() {
@@ -39,7 +39,7 @@ public final class ScriptRenderers {
     }
 
     private static TrackedRenderer track(Item item) {
-        return TRACKED.computeIfAbsent(item, key -> new TrackedRenderer(CuriosRendererRegistryAccessor.getRendererRegistry().get(key)));
+        return TRACKED.computeIfAbsent(item, key -> new TrackedRenderer(CuriosRendererRegistryAccessor.getRegisteredRenderers().get(key)));
     }
 
     private static void restore() {
@@ -47,8 +47,8 @@ public final class ScriptRenderers {
             return;
         }
 
-        Map<Item, Supplier<ICurioRenderer>> registry = CuriosRendererRegistryAccessor.getRendererRegistry();
-        Map<Item, ICurioRenderer> renderers = CuriosRendererRegistryAccessor.getRenderers();
+        Map<Item, Supplier<ICurioRenderer>> registry = CuriosRendererRegistryAccessor.getRegisteredRenderers();
+        Map<Item, ICurioRenderer> renderers = CuriosRendererRegistryAccessor.getLoadedRenderers();
 
         for (Map.Entry<Item, TrackedRenderer> entry : TRACKED.entrySet()) {
             Item item = entry.getKey();

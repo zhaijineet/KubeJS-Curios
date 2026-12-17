@@ -4,8 +4,8 @@ import com.google.common.collect.Multimap;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -14,8 +14,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.neoforged.neoforge.registries.DeferredHolder;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.function.Predicate;
 public class CapabilityCurios {
     BiConsumer<SlotContext, ItemStack> curioTick;
     EquipConsumer onEquip;
+    EquipConsumer onStateChange;
     EquipConsumer onUnequip;
     BiPredicate<SlotContext, ItemStack> canEquip;
     BiPredicate<SlotContext, ItemStack> canUnequip;
@@ -102,6 +104,11 @@ public class CapabilityCurios {
         return this;
     }
 
+    public CapabilityCurios onStateChange(EquipConsumer onStateChange) {
+        this.onStateChange = onStateChange;
+        return this;
+    }
+
     public CapabilityCurios onUnequip(EquipConsumer onUnequip) {
         this.onUnequip = onUnequip;
         return this;
@@ -122,8 +129,8 @@ public class CapabilityCurios {
         return this;
     }
 
-    public CapabilityCurios addAttribute(ResourceKey<Attribute> attribute, ResourceLocation identifier, double amount, AttributeModifier.Operation operation) {
-        attributeChanges.add(context -> context.modify(DeferredHolder.create(attribute), context.slotModifierId(identifier), amount, operation));
+    public CapabilityCurios addAttribute(ResourceKey<Attribute> attribute, Identifier identifier, double amount, AttributeModifier.Operation operation) {
+        attributeChanges.add(context -> context.modify(DeferredHolder.create(attribute), identifier, amount, operation));
         return this;
     }
 
@@ -149,7 +156,7 @@ public class CapabilityCurios {
 
     public CapabilityCurios canDrop(DropRulePredicate canDrop) {
         this.dropRule = (slotContext, source, recentlyHit, stack) ->
-                canDrop.test(slotContext, source, recentlyHit, stack) ? ICurio.DropRule.ALWAYS_DROP : ICurio.DropRule.ALWAYS_KEEP;
+                canDrop.test(slotContext, source, recentlyHit, stack) ? DropRule.ALWAYS_DROP : DropRule.ALWAYS_KEEP;
         return this;
     }
 
@@ -185,7 +192,7 @@ public class CapabilityCurios {
 
     @FunctionalInterface
     public interface DropRuleFunction {
-        ICurio.DropRule apply(SlotContext slotContext, DamageSource source, boolean recentlyHit, ItemStack stack);
+        DropRule apply(SlotContext slotContext, DamageSource source, boolean recentlyHit, ItemStack stack);
     }
 
     @FunctionalInterface
@@ -260,13 +267,17 @@ public class CapabilityCurios {
         return onEquip((context, oldStack, newStack) -> {});
     }
 
+    public CapabilityCurios clearOnStateChange() {
+        return onStateChange((context, oldStack, newStack) -> {});
+    }
+
     public CapabilityCurios clearOnUnequip() {
         return onUnequip((context, oldStack, newStack) -> {});
     }
 
     public static class AttributeModificationContext {
         private final SlotContext slotContext;
-        private final ResourceLocation identifier;
+        private final Identifier identifier;
         private final ItemStack stack;
         private final Multimap<Holder<Attribute>, AttributeModifier> modifiers;
 
@@ -274,7 +285,7 @@ public class CapabilityCurios {
             return slotContext;
         }
 
-        public ResourceLocation getIdentifier() {
+        public Identifier getIdentifier() {
             return identifier;
         }
 
@@ -286,33 +297,22 @@ public class CapabilityCurios {
             return modifiers;
         }
 
-        public AttributeModificationContext(SlotContext slotContext, ResourceLocation identifier, ItemStack stack, Multimap<Holder<Attribute>, AttributeModifier> modifiers) {
+        public AttributeModificationContext(SlotContext slotContext, Identifier identifier, ItemStack stack, Multimap<Holder<Attribute>, AttributeModifier> modifiers) {
             this.slotContext = slotContext;
             this.identifier = identifier;
             this.stack = stack;
             this.modifiers = modifiers;
         }
 
-        private ResourceLocation slotModifierId(ResourceLocation modifierId) {
-            return modifierId.withSuffix("/" + slotContext.identifier() + "/" + slotContext.index());
-        }
-
-        public AttributeModificationContext modify(Holder<Attribute> attribute, ResourceLocation modifierId, double amount, AttributeModifier.Operation operation) {
-            ResourceLocation target = resolveId(attribute, modifierId);
-            modifiers.get(attribute).removeIf(modifier -> modifier.id().equals(target));
-            modifiers.put(attribute, new AttributeModifier(target, amount, operation));
+        public AttributeModificationContext modify(Holder<Attribute> attribute, Identifier modifierId, double amount, AttributeModifier.Operation operation) {
+            modifiers.get(attribute).removeIf(modifier -> modifier.id().equals(modifierId));
+            modifiers.put(attribute, new AttributeModifier(modifierId, amount, operation));
             return this;
         }
 
-        public AttributeModificationContext remove(Holder<Attribute> attribute, ResourceLocation modifierId) {
-            ResourceLocation target = resolveId(attribute, modifierId);
-            modifiers.get(attribute).removeIf(modifier -> modifier.id().equals(target));
+        public AttributeModificationContext remove(Holder<Attribute> attribute, Identifier modifierId) {
+            modifiers.get(attribute).removeIf(modifier -> modifier.id().equals(modifierId));
             return this;
-        }
-
-        private ResourceLocation resolveId(Holder<Attribute> attribute, ResourceLocation modifierId) {
-            ResourceLocation scoped = slotModifierId(modifierId);
-            return modifiers.get(attribute).stream().anyMatch(modifier -> modifier.id().equals(scoped)) ? scoped : modifierId;
         }
     }
 

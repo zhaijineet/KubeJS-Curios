@@ -1,7 +1,7 @@
 package net.zhaiji.kubejscurios.curios;
 
 import com.google.common.collect.Multimap;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.Item;
@@ -151,12 +151,12 @@ public interface KubeJSCuriosHelper {
     }
 
     @Deprecated
-    default void addCuriosSlotModifier(String slot, ResourceLocation identifier, double amount, AttributeModifier.Operation operation) {
+    default void addCuriosSlotModifier(String slot, Identifier identifier, double amount, AttributeModifier.Operation operation) {
         curios().addPermanentSlotModifier(slot, identifier, amount, operation);
     }
 
     @Deprecated
-    default void addTransientCuriosSlotModifier(String slot, ResourceLocation identifier, double amount, AttributeModifier.Operation operation) {
+    default void addTransientCuriosSlotModifier(String slot, Identifier identifier, double amount, AttributeModifier.Operation operation) {
         curios().addTransientSlotModifier(slot, identifier, amount, operation);
     }
 
@@ -171,7 +171,7 @@ public interface KubeJSCuriosHelper {
     }
 
     @Deprecated
-    default void removeCuriosSlotModifier(String slot, ResourceLocation identifier) {
+    default void removeCuriosSlotModifier(String slot, Identifier identifier) {
         curios().removeSlotModifier(slot, identifier);
     }
 
@@ -191,7 +191,7 @@ public interface KubeJSCuriosHelper {
     }
 
     @Deprecated
-    default Map<ResourceLocation, AttributeModifier> getCuriosSlotModifiers(String slot) {
+    default Map<Identifier, AttributeModifier> getCuriosSlotModifiers(String slot) {
         return curios().getSlotModifiers(slot);
     }
 

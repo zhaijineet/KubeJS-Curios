@@ -5,7 +5,7 @@ import com.google.common.collect.Multimap;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -13,8 +13,13 @@ import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.fml.util.thread.EffectiveSide;
+import org.jspecify.annotations.Nullable;
+import top.theillusivec4.curios.api.CurioAttributeModifiers;
+import top.theillusivec4.curios.api.CuriosResources;
+import top.theillusivec4.curios.api.CuriosSlotTypes;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 
 import java.util.List;
@@ -62,6 +67,17 @@ final class ScriptCurio implements ICurio {
     }
 
     @Override
+    public void onStateChange(SlotContext slotContext, ItemStack prevStack) {
+        if (builder.onStateChange != null) {
+            builder.onStateChange.accept(slotContext, prevStack, stack);
+        } else if (original != null) {
+            original.onStateChange(slotContext, prevStack);
+        } else {
+            ICurio.super.onStateChange(slotContext, prevStack);
+        }
+    }
+
+    @Override
     public void onUnequip(SlotContext slotContext, ItemStack newStack) {
         if (builder.onUnequip != null) {
             builder.onUnequip.accept(slotContext, stack, newStack);
@@ -91,14 +107,55 @@ final class ScriptCurio implements ICurio {
         return original == null ? ICurio.super.getSlotsTooltip(tooltips, context) : original.getSlotsTooltip(tooltips, context);
     }
 
+    private record Modifier(Holder<Attribute> attribute, AttributeModifier value) {}
+
     @Override
-    public Multimap<Holder<Attribute>, AttributeModifier> getAttributeModifiers(SlotContext slotContext, ResourceLocation identifier) {
-        Multimap<Holder<Attribute>, AttributeModifier> base = original == null
-                ? ICurio.super.getAttributeModifiers(slotContext, identifier)
-                : original.getAttributeModifiers(slotContext, identifier);
-        if (builder.attributeChanges.isEmpty()) return base;
-        var context = new CapabilityCurios.AttributeModificationContext(slotContext, identifier, stack, LinkedHashMultimap.create(base));
+    public CurioAttributeModifiers getDefaultCurioAttributeModifiers() {
+        CurioAttributeModifiers defaults = original == null
+                ? CurioAttributeModifiers.EMPTY
+                : original.getDefaultCurioAttributeModifiers();
+        if (builder.attributeChanges.isEmpty()) return defaults;
+        var slots = CuriosSlotTypes.getItemSlotTypes(stack, EffectiveSide.get().isClient());
+        if (slots.isEmpty()) return defaults;
+        // 相同加成只保留一个基础ID，槽位和下标由Curios在应用时追加。
+        var grouped = LinkedHashMultimap.<Modifier, String>create();
+        for (var slot : slots.entrySet()) {
+            if (slot.getValue() == null) continue;
+            Multimap<Holder<Attribute>, AttributeModifier> base = LinkedHashMultimap.create();
+            for (CurioAttributeModifiers.Entry entry : defaults.modifiers()) {
+                if (entry.slotType().matches(slot.getValue())) {
+                    base.put(entry.attributeHolder(), entry.modifier());
+                }
+            }
+            var context = new CapabilityCurios.AttributeModificationContext(
+                    new SlotContext(slot.getKey(), null, -1, false, true),
+                    CuriosResources.resource(slot.getKey()),
+                    stack,
+                    base
+            );
+            applyAttributeChanges(context);
+            base.forEach((attribute, modifier) -> grouped.put(new Modifier(attribute, modifier), slot.getKey()));
+        }
+        CurioAttributeModifiers.Builder result = CurioAttributeModifiers.builder();
+        grouped.asMap().forEach((modifier, types) -> result.addModifier(
+                modifier.attribute(), modifier.value(), ScriptSlotPredicate.of(types.toArray(String[]::new))));
+        return result.build().withTooltip(defaults.showInTooltip());
+    }
+
+    private void applyAttributeChanges(CapabilityCurios.AttributeModificationContext context) {
         for (var change : builder.attributeChanges) change.accept(context);
+    }
+
+    @Deprecated
+    @Override
+    public Multimap<Holder<Attribute>, AttributeModifier> getAttributeModifiers(SlotContext slotContext, Identifier identifier) {
+        Multimap<Holder<Attribute>, AttributeModifier> base = LinkedHashMultimap.create();
+        if (original != null) {
+            base.putAll(original.getAttributeModifiers(slotContext, identifier));
+        }
+        if (builder.attributeChanges.isEmpty()) return base;
+        var context = new CapabilityCurios.AttributeModificationContext(slotContext, identifier, stack, base);
+        applyAttributeChanges(context);
         return context.getModifiers();
     }
 
@@ -127,7 +184,7 @@ final class ScriptCurio implements ICurio {
     }
 
     @Override
-    public ICurio.DropRule getDropRule(SlotContext slotContext, DamageSource source, boolean recentlyHit) {
+    public DropRule getDropRule(SlotContext slotContext, DamageSource source, boolean recentlyHit) {
         if (builder.dropRule != null) return builder.dropRule.apply(slotContext, source, recentlyHit, stack);
         return original == null ? ICurio.super.getDropRule(slotContext, source, recentlyHit) : original.getDropRule(slotContext, source, recentlyHit);
     }
@@ -200,12 +257,5 @@ final class ScriptCurio implements ICurio {
         } else {
             ICurio.super.readSyncData(slotContext, data);
         }
-    }
-
-    @Deprecated
-    @Override
-    public DropRule getDropRule(SlotContext context, DamageSource source, int lootingLevel, boolean recentlyHit) {
-        if (builder.dropRule != null) return builder.dropRule.apply(context, source, recentlyHit, stack);
-        return original == null ? DropRule.DEFAULT : original.getDropRule(context, source, lootingLevel, recentlyHit);
     }
 }

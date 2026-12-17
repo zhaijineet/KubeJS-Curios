@@ -2,16 +2,15 @@
   "required": true,
   "minVersion": "0.8",
   "package": "net.zhaiji.kubejscurios.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "refmap": "kubejs_curios.refmap.json",
+  "compatibilityLevel": "JAVA_25",
   "mixins": [
     "ItemBuilderMixin",
     "ItemCapabilityMixin",
     "ItemModificationsMixin",
     "KubeDataGeneratorMixin",
     "LivingEntityMixin",
-    "TagKubeEventMixin",
-    "UtilsJSMixin"
+    "SlotTypePredicateMixin",
+    "TagKubeEventMixin"
   ],
   "client": [
     "CuriosRendererRegistryAccessor",
