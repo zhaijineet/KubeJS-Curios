@@ -1,1 +1,2 @@
 net.zhaiji.kubejscurios.kubejs.KubeJSCuriosPlugin
+net.zhaiji.kubejscurios.kubejs.CuriosProbeJSPlugin probejs

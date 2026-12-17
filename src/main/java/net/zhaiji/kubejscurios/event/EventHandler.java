@@ -19,48 +19,41 @@ public class EventHandler {
         gameEventBus.addListener(EventHandler::SlotModifiersUpdatedEvent);
     }
 
+    private static ScriptType scriptType(LivingEntity entity) {
+        return entity != null && !entity.level().isClientSide() ? ScriptType.SERVER : ScriptType.CLIENT;
+    }
+
     public static void CurioAttributeModifierEvent(CurioAttributeModifierEvent event) {
-        LivingEntity entity = event.getSlotContext().entity();
-        ScriptType scriptType = entity != null && !entity.level().isClientSide() ? ScriptType.SERVER : ScriptType.CLIENT;
         KubeJSCuriosEvents.ATTRIBUTE_MODIFIER.post(
-                scriptType,
-                new KubeJSCuriosEventJS.CurioAttributeModifier(
-                        event.getItemStack(),
-                        event.getSlotContext(),
-                        event.getId(),
-                        event.getModifiers()
-                )
+                scriptType(event.getSlotContext().entity()),
+                new KubeJSCuriosEventJS.CurioAttributeModifier(event)
         );
     }
 
     public static void CurioCanEquipEvent(CurioCanEquipEvent event) {
-        ScriptType scriptType = event.getEntity().level().isClientSide() ? ScriptType.CLIENT : ScriptType.SERVER;
         KubeJSCuriosEventJS.CurioCanEquip evt = new KubeJSCuriosEventJS.CurioCanEquip(
                 event.getEntity(),
                 event.getSlotContext(),
                 event.getStack(),
                 event.getEquipResult()
         );
-        KubeJSCuriosEvents.CAN_EQUIP.post(
-                scriptType,
-                evt
-        );
-        event.setEquipResult(evt.result);
+        KubeJSCuriosEvents.CAN_EQUIP.post(scriptType(event.getEntity()), evt);
+        if (evt.result != null) {
+            event.setEquipResult(evt.result);
+        }
     }
 
     public static void CurioCanUnequipEvent(CurioCanUnequipEvent event) {
-        ScriptType scriptType = event.getEntity().level().isClientSide() ? ScriptType.CLIENT : ScriptType.SERVER;
         KubeJSCuriosEventJS.CurioCanUnequip evt = new KubeJSCuriosEventJS.CurioCanUnequip(
                 event.getEntity(),
                 event.getSlotContext(),
                 event.getStack(),
                 event.getUnequipResult()
         );
-        KubeJSCuriosEvents.CAN_UNEQUIP.post(
-                scriptType,
-                evt
-        );
-        event.setUnequipResult(evt.result);
+        KubeJSCuriosEvents.CAN_UNEQUIP.post(scriptType(event.getEntity()), evt);
+        if (evt.result != null) {
+            event.setUnequipResult(evt.result);
+        }
     }
 
     public static void CurioChangeEvent(CurioChangeEvent event) {
@@ -92,21 +85,12 @@ public class EventHandler {
     }
 
     public static void DropRulesEvent(DropRulesEvent event) {
-        KubeJSCuriosEvents.DROP_RULES.post(
-                new KubeJSCuriosEventJS.DropRules(
-                        event.getEntity(),
-                        event.getSource(),
-                        event.getLootingLevel(),
-                        event.isRecentlyHit(),
-                        event.getCurioHandler()
-                )
-        );
+        KubeJSCuriosEvents.DROP_RULES.post(new KubeJSCuriosEventJS.DropRules(event));
     }
 
     public static void SlotModifiersUpdatedEvent(SlotModifiersUpdatedEvent event) {
-        ScriptType scriptType = event.getEntity().level().isClientSide() ? ScriptType.CLIENT : ScriptType.SERVER;
         KubeJSCuriosEvents.SLOT_MODIFIER_UPDATED.post(
-                scriptType,
+                scriptType(event.getEntity()),
                 new KubeJSCuriosEventJS.SlotModifiersUpdated(
                         event.getEntity(),
                         event.getTypes()

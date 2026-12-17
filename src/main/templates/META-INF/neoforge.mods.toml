@@ -36,3 +36,21 @@ side = "BOTH"
 
 [[dependencies."${mod_id}"]]
 modId = "curios"
+type = "required"
+versionRange = "${curios_version_range}"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies."${mod_id}"]]
+modId = "kubejs"
+type = "required"
+versionRange = "${kubejs_version_range}"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies."${mod_id}"]]
+modId = "rhino"
+type = "required"
+versionRange = "${rhino_version_range}"
+ordering = "AFTER"
+side = "BOTH"
