@@ -21,9 +21,9 @@ ItemEvents.modification(event => {
         )
     })
     event.modify('minecraft:quartz', item => {
-        const attribute = 'minecraft:generic.attack_speed'
-        const name = 'd146a95e-5ae5-4d88-a80c-c876cef77d91'
-        const explicit = UUID.fromString('cc80613d-b10d-429b-9949-216955cf9977')
+        let attribute = 'minecraft:generic.attack_speed'
+        let name = 'd146a95e-5ae5-4d88-a80c-c876cef77d91'
+        let explicit = UUID.fromString('cc80613d-b10d-429b-9949-216955cf9977')
         item.setCurioCapability(
             CurioCapability.create()
                 .addAttribute(attribute, name, 1, 'addition')
@@ -34,7 +34,7 @@ ItemEvents.modification(event => {
     event.modify('minecraft:diamond', item => {
         item.wrapCurioCapability(builder => builder.canUnequip(() => false))
     })
-    const shared = CurioCapability.create().addAttribute('minecraft:generic.attack_speed', 'kubejs:glove', 0.3, 'multiply_base')
+    let shared = CurioCapability.create().addAttribute('minecraft:generic.attack_speed', 'kubejs:glove', 0.3, 'multiply_base')
     event.modify('minecraft:gold_ingot', item => item.wrapCurioCapability(shared))
     event.modify('minecraft:copper_ingot', item => item.setCurioCapability(shared))
     event.modify('minecraft:iron_ingot', item => {
