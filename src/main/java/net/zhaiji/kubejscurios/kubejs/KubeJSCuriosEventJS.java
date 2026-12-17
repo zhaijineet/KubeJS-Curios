@@ -1,9 +1,7 @@
 package net.zhaiji.kubejscurios.kubejs;
 
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
-import com.google.common.collect.Multimaps;
 import dev.latvian.mods.kubejs.client.ClientInitEventJS;
 import dev.latvian.mods.kubejs.entity.LivingEntityEventJS;
 import net.minecraft.util.Tuple;
@@ -16,51 +14,49 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.eventbus.api.Event;
 import net.zhaiji.kubejscurios.curios.CurioRenderer;
-import net.zhaiji.kubejscurios.mixin.CuriosRendererRegistryAccessor;
+import net.zhaiji.kubejscurios.curios.ScriptRenderers;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.client.CuriosRendererRegistry;
-import top.theillusivec4.curios.api.client.ICurioRenderer;
+import top.theillusivec4.curios.api.event.CurioAttributeModifierEvent;
+import top.theillusivec4.curios.api.event.DropRulesEvent;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
-import java.util.*;
+import java.util.AbstractList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 public class KubeJSCuriosEventJS {
-    public static Map<Item, Supplier<ICurioRenderer>> RENDERER_REGISTRY;
-
-    public static void loadRegister() {
-        CuriosRendererRegistryAccessor.getRendererRegistry().clear();
-        CuriosRendererRegistryAccessor.getRendererRegistry().putAll(RENDERER_REGISTRY);
-        KubeJSCuriosEvents.REGISTER_RENDERER.post(new RegisterRenderer());
-        CuriosRendererRegistryAccessor.getRenderers().clear();
-    }
-
     public static class RegisterRenderer extends ClientInitEventJS {
         public void register(Item item, Consumer<CurioRenderer.RenderContext> renderer) {
-            CuriosRendererRegistry.register(item, () -> new CurioRenderer(renderer));
+            ScriptRenderers.register(item, renderer);
         }
 
         public void remove(Item item) {
-            CuriosRendererRegistryAccessor.getRendererRegistry().remove(item);
+            ScriptRenderers.remove(item);
         }
     }
 
     public static class CurioAttributeModifier extends LivingEntityEventJS {
+        private final CurioAttributeModifierEvent event;
         public final ItemStack stack;
         public final SlotContext slotContext;
         public final UUID uuid;
         public final Multimap<Attribute, AttributeModifier> originalModifiers;
-        private Multimap<Attribute, AttributeModifier> unmodifiableModifiers;
-        private Multimap<Attribute, AttributeModifier> modifiableModifiers;
+
+        public CurioAttributeModifier(CurioAttributeModifierEvent event) {
+            this.event = event;
+            this.stack = event.getItemStack();
+            this.slotContext = event.getSlotContext();
+            this.uuid = event.getUuid();
+            this.originalModifiers = event.getModifiers();
+        }
 
         public CurioAttributeModifier(ItemStack stack, SlotContext slotContext, UUID uuid, Multimap<Attribute, AttributeModifier> modifiers) {
-            this.stack = stack;
-            this.slotContext = slotContext;
-            this.uuid = uuid;
-            this.unmodifiableModifiers = this.originalModifiers = modifiers;
+            this(new CurioAttributeModifierEvent(stack, slotContext, uuid, modifiers));
         }
 
         @Override
@@ -69,31 +65,23 @@ public class KubeJSCuriosEventJS {
         }
 
         public Multimap<Attribute, AttributeModifier> getModifiers() {
-            return this.unmodifiableModifiers;
-        }
-
-        private Multimap<Attribute, AttributeModifier> getModifiableMap() {
-            if (this.modifiableModifiers == null) {
-                this.modifiableModifiers = LinkedHashMultimap.create(this.originalModifiers);
-                this.unmodifiableModifiers = Multimaps.unmodifiableMultimap(this.modifiableModifiers);
-            }
-            return this.modifiableModifiers;
+            return this.event.getModifiers();
         }
 
         public boolean addModifier(Attribute attribute, AttributeModifier modifier) {
-            return this.getModifiableMap().put(attribute, modifier);
+            return this.event.addModifier(attribute, modifier);
         }
 
         public boolean removeModifier(Attribute attribute, AttributeModifier modifier) {
-            return this.getModifiableMap().remove(attribute, modifier);
+            return this.event.removeModifier(attribute, modifier);
         }
 
         public Collection<AttributeModifier> removeAttribute(Attribute attribute) {
-            return this.getModifiableMap().removeAll(attribute);
+            return this.event.removeAttribute(attribute);
         }
 
         public void clearModifiers() {
-            this.getModifiableMap().clear();
+            this.event.clearModifiers();
         }
     }
 
@@ -145,12 +133,17 @@ public class KubeJSCuriosEventJS {
         private final LivingEntity entity;
         public final SlotContext slotContext;
         public final ItemStack stack;
-        public Event.Result result = Event.Result.DEFAULT;
+        public Event.Result result;
 
-        public CurioEquip(LivingEntity entity, SlotContext slotContext, ItemStack stack) {
+        public CurioEquip(LivingEntity entity, SlotContext slotContext, ItemStack stack, Event.Result result) {
             this.entity = entity;
             this.slotContext = slotContext;
             this.stack = stack;
+            this.result = result;
+        }
+
+        public CurioEquip(LivingEntity entity, SlotContext slotContext, ItemStack stack) {
+            this(entity, slotContext, stack, Event.Result.DEFAULT);
         }
 
         @Override
@@ -167,12 +160,17 @@ public class KubeJSCuriosEventJS {
         private final LivingEntity entity;
         public final SlotContext slotContext;
         public final ItemStack stack;
-        public Event.Result result = Event.Result.DEFAULT;
+        public Event.Result result;
 
-        public CurioUnequip(LivingEntity entity, SlotContext slotContext, ItemStack stack) {
+        public CurioUnequip(LivingEntity entity, SlotContext slotContext, ItemStack stack, Event.Result result) {
             this.entity = entity;
             this.slotContext = slotContext;
             this.stack = stack;
+            this.result = result;
+        }
+
+        public CurioUnequip(LivingEntity entity, SlotContext slotContext, ItemStack stack) {
+            this(entity, slotContext, stack, Event.Result.DEFAULT);
         }
 
         @Override
@@ -186,19 +184,26 @@ public class KubeJSCuriosEventJS {
     }
 
     public static class DropRules extends LivingEntityEventJS {
+        private final DropRulesEvent event;
         private final LivingEntity entity;
         public final DamageSource source;
         public final int lootingLevel;
         public final boolean recentlyHit;
         public final ICuriosItemHandler curioHandler;
-        public final List<Tuple<Predicate<ItemStack>, ICurio.DropRule>> overrides = new ArrayList<>();
+        public final List<Tuple<Predicate<ItemStack>, ICurio.DropRule>> overrides;
+
+        public DropRules(DropRulesEvent event) {
+            this.event = event;
+            this.entity = event.getEntity();
+            this.source = event.getSource();
+            this.lootingLevel = event.getLootingLevel();
+            this.recentlyHit = event.isRecentlyHit();
+            this.curioHandler = event.getCurioHandler();
+            this.overrides = new Overrides(event);
+        }
 
         public DropRules(LivingEntity entity, DamageSource source, int lootingLevel, boolean recentlyHit, ICuriosItemHandler curioHandler) {
-            this.entity = entity;
-            this.source = source;
-            this.lootingLevel = lootingLevel;
-            this.recentlyHit = recentlyHit;
-            this.curioHandler = curioHandler;
+            this(new DropRulesEvent(entity, curioHandler, source, lootingLevel, recentlyHit));
         }
 
         @Override
@@ -207,7 +212,31 @@ public class KubeJSCuriosEventJS {
         }
 
         public void addOverride(Predicate<ItemStack> predicate, ICurio.DropRule dropRule) {
-            this.overrides.add(new Tuple<>(predicate, dropRule));
+            this.event.addOverride(predicate, dropRule);
+        }
+
+        private static class Overrides extends AbstractList<Tuple<Predicate<ItemStack>, ICurio.DropRule>> {
+            private final DropRulesEvent event;
+
+            private Overrides(DropRulesEvent event) {
+                this.event = event;
+            }
+
+            @Override
+            public Tuple<Predicate<ItemStack>, ICurio.DropRule> get(int index) {
+                return this.event.getOverrides().get(index);
+            }
+
+            @Override
+            public int size() {
+                return this.event.getOverrides().size();
+            }
+
+            @Override
+            public boolean add(Tuple<Predicate<ItemStack>, ICurio.DropRule> element) {
+                this.event.addOverride(element.getA(), element.getB());
+                return true;
+            }
         }
     }
 

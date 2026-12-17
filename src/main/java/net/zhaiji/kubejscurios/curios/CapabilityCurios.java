@@ -1,10 +1,9 @@
 package net.zhaiji.kubejscurios.curios;
 
-import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
-import dev.latvian.mods.kubejs.item.ItemBuilder;
 import dev.latvian.mods.kubejs.registry.RegistryInfo;
-import dev.latvian.mods.rhino.util.HideFromJS;
+import dev.latvian.mods.rhino.util.RemapForJS;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
@@ -12,45 +11,50 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.monster.EnderMan;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
-import org.jetbrains.annotations.NotNull;
-import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.capability.ICurio;
-import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class CapabilityCurios {
-    private BiConsumer<SlotContext,ItemStack> curioTick;
-    private EquipConsumer onEquip;
-    private EquipConsumer onUnequip;
-    private BiPredicate<SlotContext, ItemStack> canEquip;
-    private BiPredicate<SlotContext, ItemStack> canUnequip;
-    private BiFunction<List<Component>, ItemStack, List<Component>> slotsTooltip;
-    private final Multimap<ResourceLocation, AttributeModifier> modifiers = HashMultimap.create();
-    private final Multimap<Attribute, AttributeModifier> attributes = HashMultimap.create();
-    private boolean attributeInit = false;
-    private Consumer<AttributeModificationContext> modifyAttribute;
-    private BiConsumer<SlotContext, ItemStack> onEquipFromUse;
-    private BiFunction<SlotContext, ItemStack, ICurio.SoundInfo> modifyEquipSound;
-    private BiPredicate<SlotContext, ItemStack> canEquipFromUse;
-    private DropRulePredicate canDrop;
-    private BiFunction<List<Component>, ItemStack, List<Component>> attributesTooltip;
-    private FortuneFunction modifyFortuneLevel;
-    private LootingFunction modifyLootingLevel;
-    private BiPredicate<SlotContext, ItemStack> makesPiglinsNeutral;
-    private BiPredicate<SlotContext, ItemStack> canWalkOnPowderedSnow;
-    private EnderMaskPredicate isEnderMask;
+    BiConsumer<SlotContext, ItemStack> curioTick;
+    EquipConsumer onEquip;
+    EquipConsumer onUnequip;
+    BiPredicate<SlotContext, ItemStack> canEquip;
+    BiPredicate<SlotContext, ItemStack> canUnequip;
+    BiFunction<List<Component>, ItemStack, List<Component>> slotsTooltip;
+    final List<Consumer<AttributeModificationContext>> attributeChanges = new ArrayList<>();
+    BiConsumer<SlotContext, ItemStack> onEquipFromUse;
+    BiFunction<SlotContext, ItemStack, ICurio.SoundInfo> modifyEquipSound;
+    BiPredicate<SlotContext, ItemStack> canEquipFromUse;
+    DropRuleFunction dropRule;
+    Predicate<ItemStack> enabled;
+    BiConsumer<SlotContext, ItemStack> curioBreak;
+    BiPredicate<SlotContext, ItemStack> canSync;
+    BiFunction<SlotContext, ItemStack, CompoundTag> writeSyncData;
+    SyncReader readSyncData;
+    BiConsumer<SlotContext, ItemStack> afterTick;
+    EquipConsumer afterEquip;
+    EquipConsumer afterUnequip;
+    BiFunction<List<Component>, ItemStack, List<Component>> attributesTooltip;
+    FortuneFunction modifyFortuneLevel;
+    LootingFunction modifyLootingLevel;
+    BiPredicate<SlotContext, ItemStack> makesPiglinsNeutral;
+    BiPredicate<SlotContext, ItemStack> canWalkOnPowderedSnow;
+    EnderMaskPredicate isEnderMask;
+
+    public static CapabilityCurios create() {
+        return new CapabilityCurios();
+    }
 
     @FunctionalInterface
     public interface EquipConsumer {
@@ -77,7 +81,7 @@ public class CapabilityCurios {
         boolean test(SlotContext slotContext, EnderMan enderMan, ItemStack stack);
     }
 
-    public CapabilityCurios curioTick(BiConsumer<SlotContext,ItemStack> curioTick) {
+    public CapabilityCurios curioTick(BiConsumer<SlotContext, ItemStack> curioTick) {
         this.curioTick = curioTick;
         return this;
     }
@@ -107,13 +111,26 @@ public class CapabilityCurios {
         return this;
     }
 
+    /**
+     * identifier是显示名称，修饰符使用Curios本次回调提供的槽位UUID。
+     */
     public CapabilityCurios addAttribute(ResourceLocation attribute, String identifier, double amount, AttributeModifier.Operation operation) {
-        this.modifiers.put(attribute, new AttributeModifier(identifier, amount, operation));
+        attributeChanges.add(context -> context.modifyForSlot(RegistryInfo.ATTRIBUTE.getValue(attribute), identifier, amount, operation));
+        return this;
+    }
+
+    /**
+     * 原样使用指定UUID；同一属性共用固定UUID时不会按槽位叠加。
+     */
+    @RemapForJS("addAttributeWithUuid")
+    public CapabilityCurios addAttribute(ResourceLocation attribute, UUID uuid, double amount, AttributeModifier.Operation operation) {
+        if (uuid == null) throw new IllegalArgumentException("addAttributeWithUuid requires a valid UUID");
+        attributeChanges.add(context -> context.modifyWithUuid(RegistryInfo.ATTRIBUTE.getValue(attribute), uuid, amount, operation));
         return this;
     }
 
     public CapabilityCurios modifyAttribute(Consumer<AttributeModificationContext> modifyAttribute) {
-        this.modifyAttribute = modifyAttribute;
+        attributeChanges.add(modifyAttribute);
         return this;
     }
 
@@ -133,7 +150,8 @@ public class CapabilityCurios {
     }
 
     public CapabilityCurios canDrop(DropRulePredicate canDrop) {
-        this.canDrop = canDrop;
+        this.dropRule = (slotContext, source, lootingLevel, recentlyHit, stack) ->
+                canDrop.test(slotContext, source, lootingLevel, recentlyHit, stack) ? ICurio.DropRule.ALWAYS_DROP : ICurio.DropRule.ALWAYS_KEEP;
         return this;
     }
 
@@ -167,162 +185,85 @@ public class CapabilityCurios {
         return this;
     }
 
-    @HideFromJS
-    public ICurioItem getCapability() {
-        return new ICurioItem() {
-            @Override
-            public void curioTick(SlotContext slotContext, ItemStack stack) {
-                if (curioTick != null) {
-                    curioTick.accept(slotContext, stack);
-                } else {
-                    ICurioItem.super.curioTick(slotContext, stack);
-                }
-            }
+    @FunctionalInterface
+    public interface DropRuleFunction {
+        ICurio.DropRule apply(SlotContext slotContext, DamageSource source, int lootingLevel, boolean recentlyHit, ItemStack stack);
+    }
 
-            @Override
-            public void onEquip(SlotContext slotContext, ItemStack prevStack, ItemStack stack) {
-                if (onEquip != null) {
-                    onEquip.accept(slotContext, prevStack, stack);
-                } else {
-                    ICurioItem.super.onEquip(slotContext, prevStack, stack);
-                }
-            }
+    @FunctionalInterface
+    public interface SyncReader {
+        void accept(SlotContext context, CompoundTag data, ItemStack stack);
+    }
 
-            @Override
-            public void onUnequip(SlotContext slotContext, ItemStack newStack, ItemStack stack) {
-                if (onUnequip != null) {
-                    onUnequip.accept(slotContext, stack, newStack);
-                } else {
-                    ICurioItem.super.onUnequip(slotContext, newStack, stack);
-                }
-            }
+    public CapabilityCurios removeAttribute(ResourceLocation attribute) {
+        attributeChanges.add(context -> context.modifiers.removeAll(RegistryInfo.ATTRIBUTE.getValue(attribute)));
+        return this;
+    }
 
-            @Override
-            public boolean canEquip(SlotContext slotContext, ItemStack stack) {
-                if (canEquip != null) {
-                    return canEquip.test(slotContext, stack);
-                }
-                return ICurioItem.super.canEquip(slotContext, stack);
-            }
+    public CapabilityCurios clearAttributes() {
+        attributeChanges.add(context -> context.modifiers.clear());
+        return this;
+    }
 
-            @Override
-            public boolean canUnequip(SlotContext slotContext, ItemStack stack) {
-                if (canUnequip != null) {
-                    return canUnequip.test(slotContext, stack);
-                }
-                return ICurioItem.super.canUnequip(slotContext, stack);
-            }
+    boolean isEnabled(ItemStack stack) {
+        return enabled == null || enabled.test(stack);
+    }
 
-            @Override
-            public List<Component> getSlotsTooltip(List<Component> tooltips, ItemStack stack) {
-                if (slotsTooltip != null) {
-                    return slotsTooltip.apply(tooltips, stack);
-                }
-                return ICurioItem.super.getSlotsTooltip(tooltips, stack);
-            }
+    public CapabilityCurios hasCurioCapability(Predicate<ItemStack> enabled) {
+        this.enabled = enabled;
+        return this;
+    }
 
-            @Override
-            public Multimap<Attribute, AttributeModifier> getAttributeModifiers(SlotContext slotContext, UUID uuid, ItemStack stack) {
-                if (!attributeInit) {
-                    for (Map.Entry<ResourceLocation, AttributeModifier> entry : modifiers.entries()) {
-                        ResourceLocation key = entry.getKey();
-                        AttributeModifier value = entry.getValue();
-                        AttributeModifier newValue = new AttributeModifier(CuriosApi.getSlotUuid(slotContext), value.getName(), value.getAmount(), value.getOperation());
-                        attributes.put(RegistryInfo.ATTRIBUTE.getValue(key), newValue);
-                    }
-                    attributeInit = true;
-                }
-                if (modifyAttribute != null) {
-                    Multimap<Attribute, AttributeModifier> tempAttributes = HashMultimap.create(attributes);
-                    modifyAttribute.accept(new AttributeModificationContext(slotContext, uuid, stack, tempAttributes));
-                    return tempAttributes;
-                }
-                return attributes;
-            }
+    public CapabilityCurios dropRule(DropRuleFunction dropRule) {
+        this.dropRule = dropRule;
+        return this;
+    }
 
-            @Override
-            public void onEquipFromUse(SlotContext slotContext, ItemStack stack) {
-                if (onEquipFromUse != null) {
-                    onEquipFromUse.accept(slotContext, stack);
-                } else {
-                    ICurioItem.super.onEquipFromUse(slotContext, stack);
-                }
-            }
+    public CapabilityCurios curioBreak(BiConsumer<SlotContext, ItemStack> curioBreak) {
+        this.curioBreak = curioBreak;
+        return this;
+    }
 
-            @NotNull
-            @Override
-            public ICurio.SoundInfo getEquipSound(SlotContext slotContext, ItemStack stack) {
-                if (modifyEquipSound != null) {
-                    return modifyEquipSound.apply(slotContext, stack);
-                }
-                return ICurioItem.super.getEquipSound(slotContext, stack);
-            }
+    public CapabilityCurios canSync(BiPredicate<SlotContext, ItemStack> canSync) {
+        this.canSync = canSync;
+        return this;
+    }
 
-            @Override
-            public boolean canEquipFromUse(SlotContext slotContext, ItemStack stack) {
-                if (canEquipFromUse != null) {
-                    return canEquipFromUse.test(slotContext, stack);
-                }
-                return true;
-            }
+    public CapabilityCurios writeSyncData(BiFunction<SlotContext, ItemStack, CompoundTag> writeSyncData) {
+        this.writeSyncData = writeSyncData;
+        return this;
+    }
 
-            @NotNull
-            @Override
-            public ICurio.DropRule getDropRule(SlotContext slotContext, DamageSource source, int lootingLevel, boolean recentlyHit, ItemStack stack) {
-                if (canDrop != null) {
-                    return canDrop.test(slotContext, source, lootingLevel, recentlyHit, stack) ? ICurio.DropRule.ALWAYS_DROP : ICurio.DropRule.ALWAYS_KEEP;
-                }
-                return ICurioItem.super.getDropRule(slotContext, source, lootingLevel, recentlyHit, stack);
-            }
+    public CapabilityCurios readSyncData(SyncReader readSyncData) {
+        this.readSyncData = readSyncData;
+        return this;
+    }
 
-            @Override
-            public List<Component> getAttributesTooltip(List<Component> tooltips, ItemStack stack) {
-                if (attributesTooltip != null) {
-                    return attributesTooltip.apply(tooltips, stack);
-                }
-                return ICurioItem.super.getAttributesTooltip(tooltips, stack);
-            }
+    public CapabilityCurios afterTick(BiConsumer<SlotContext, ItemStack> afterTick) {
+        this.afterTick = afterTick;
+        return this;
+    }
 
-            @Override
-            public int getFortuneLevel(SlotContext slotContext, LootContext lootContext, ItemStack stack) {
-                if (modifyFortuneLevel != null) {
-                    return modifyFortuneLevel.apply(slotContext, lootContext, stack);
-                }
-                return ICurioItem.super.getFortuneLevel(slotContext, lootContext, stack);
-            }
+    public CapabilityCurios afterEquip(EquipConsumer afterEquip) {
+        this.afterEquip = afterEquip;
+        return this;
+    }
 
-            @Override
-            public int getLootingLevel(SlotContext slotContext, DamageSource source, LivingEntity target, int baseLooting, ItemStack stack) {
-                if (modifyLootingLevel != null) {
-                    return modifyLootingLevel.apply(slotContext, source, target, baseLooting, stack);
-                }
-                return ICurioItem.super.getLootingLevel(slotContext, source, target, baseLooting, stack);
-            }
+    public CapabilityCurios afterUnequip(EquipConsumer afterUnequip) {
+        this.afterUnequip = afterUnequip;
+        return this;
+    }
 
-            @Override
-            public boolean makesPiglinsNeutral(SlotContext slotContext, ItemStack stack) {
-                if (makesPiglinsNeutral != null) {
-                    return makesPiglinsNeutral.test(slotContext, stack);
-                }
-                return ICurioItem.super.makesPiglinsNeutral(slotContext, stack);
-            }
+    public CapabilityCurios clearCurioTick() {
+        return curioTick((context, stack) -> {});
+    }
 
-            @Override
-            public boolean canWalkOnPowderedSnow(SlotContext slotContext, ItemStack stack) {
-                if (canWalkOnPowderedSnow != null) {
-                    return canWalkOnPowderedSnow.test(slotContext, stack);
-                }
-                return ICurioItem.super.canWalkOnPowderedSnow(slotContext, stack);
-            }
+    public CapabilityCurios clearOnEquip() {
+        return onEquip((context, oldStack, newStack) -> {});
+    }
 
-            @Override
-            public boolean isEnderMask(SlotContext slotContext, EnderMan enderMan, ItemStack stack) {
-                if (isEnderMask != null) {
-                    return isEnderMask.test(slotContext, enderMan, stack);
-                }
-                return ICurioItem.super.isEnderMask(slotContext, enderMan, stack);
-            }
-        };
+    public CapabilityCurios clearOnUnequip() {
+        return onUnequip((context, oldStack, newStack) -> {});
     }
 
     public static class AttributeModificationContext {
@@ -338,13 +279,38 @@ public class CapabilityCurios {
             this.modifiers = modifiers;
         }
 
+        /**
+         * @deprecated 使用modifyForSlot沿用槽位UUID。
+         */
+        @Deprecated
         public AttributeModificationContext modify(Attribute attribute, String identifier, double amount, AttributeModifier.Operation operation) {
-            this.modifiers.put(attribute, new AttributeModifier(this.uuid, identifier, amount, operation));
+            return modifyForSlot(attribute, identifier, amount, operation);
+        }
+
+        public AttributeModificationContext modifyForSlot(Attribute attribute, String identifier, double amount, AttributeModifier.Operation operation) {
+            return put(attribute, uuid, identifier, amount, operation);
+        }
+
+        public AttributeModificationContext modifyWithUuid(Attribute attribute, UUID modifierUuid, double amount, AttributeModifier.Operation operation) {
+            return put(attribute, modifierUuid, modifierUuid.toString(), amount, operation);
+        }
+
+        /**
+         * @deprecated 使用modifyWithUuid指定UUID或modifyForSlot沿用槽位UUID。
+         */
+        @Deprecated
+        public AttributeModificationContext modify(Attribute attribute, UUID modifierUuid, String identifier, double amount, AttributeModifier.Operation operation) {
+            return put(attribute, modifierUuid, identifier, amount, operation);
+        }
+
+        private AttributeModificationContext put(Attribute attribute, UUID modifierUuid, String identifier, double amount, AttributeModifier.Operation operation) {
+            removeByUuid(attribute, modifierUuid);
+            modifiers.put(attribute, new AttributeModifier(modifierUuid, identifier, amount, operation));
             return this;
         }
 
-        public AttributeModificationContext modify(Attribute attribute, UUID uuid ,String identifier, double amount, AttributeModifier.Operation operation) {
-            this.modifiers.put(attribute, new AttributeModifier(uuid, identifier, amount, operation));
+        public AttributeModificationContext removeByUuid(Attribute attribute, UUID modifierUuid) {
+            modifiers.get(attribute).removeIf(modifier -> modifier.getId().equals(modifierUuid));
             return this;
         }
 
@@ -354,23 +320,16 @@ public class CapabilityCurios {
         }
     }
 
+    /**
+     * @deprecated 使用CurioCapability.create()创建配置。
+     */
+    @Deprecated
     public static class CuriosCapabilityBuilder {
-        public static CuriosCapabilityBuilder INSTANCE = new CuriosCapabilityBuilder();
-        public static final Map<ItemBuilder, ICurioItem> itemBuilders = new HashMap<>();
-        public static final Map<Item, ICurioItem> items = new HashMap<>();
+        public static final CuriosCapabilityBuilder INSTANCE = new CuriosCapabilityBuilder();
 
-        public static void load() {
-            itemBuilders.forEach((itemBuilder, iCurioItem) -> {
-                CuriosApi.registerCurio(itemBuilder.get(), iCurioItem);
-            });
-
-            items.forEach((item, iCurioItem) -> {
-                CuriosApi.registerCurio(item, iCurioItem);
-            });
-        }
-
+        @Deprecated
         public CapabilityCurios create() {
-            return new CapabilityCurios();
+            return CapabilityCurios.create();
         }
     }
 }

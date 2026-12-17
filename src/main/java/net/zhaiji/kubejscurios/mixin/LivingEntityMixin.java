@@ -5,5 +5,5 @@ import net.zhaiji.kubejscurios.curios.KubeJSCuriosHelper;
 import org.spongepowered.asm.mixin.Mixin;
 
 @Mixin(LivingEntity.class)
-public class LivingEntityMixin implements KubeJSCuriosHelper {
+public abstract class LivingEntityMixin implements KubeJSCuriosHelper {
 }
