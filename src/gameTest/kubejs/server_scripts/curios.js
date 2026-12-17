@@ -2,7 +2,7 @@ ServerEvents.generateData('after_mods', event => {
     event.addCurioSlot('test_ring').size(2)
     event.addCurioEntity('test_player').entities('minecraft:player').slots('test_ring')
 
-    const previous = event.addCurioSlot('test_charm').size(10)
+    let previous = event.addCurioSlot('test_charm').size(10)
     event.addCurioSlot('test_charm', {size: 4, operation: 'SET', validators: ['curios:tag']})
     previous.size(7)
     event.addCurioEntity('test_pig', {entities: ['minecraft:pig'], slots: ['test_charm']})
@@ -31,17 +31,17 @@ CuriosJSEvents.dropRules(event => {
     event.addOverride(stack => stack.id === 'minecraft:gold_ingot', 'always_keep')
     if (!event.recentlyHit) return
 
-    const access = event.entity.curios()
-    const slot = 'test_ring'
-    const item = 'minecraft:amethyst_shard'
-    const matches = stack => stack.id === item
+    let access = event.entity.curios()
+    let slot = 'test_ring'
+    let item = 'minecraft:amethyst_shard'
+    let matches = stack => stack.id === item
     if (!access.isEquippedItem(item) || !access.isEquippedWhere(matches)) throw Error('equipment lookup')
     if (access.findByItem(item).size() !== 1 || access.findWhere(matches).size() !== 1) throw Error('item or predicate query')
     if (access.findInSlots(slot, 'missing').size() !== 1 || access.getEquippedStack(slot, 0).id !== item) throw Error('slot query')
     if (access.getSlotCount(slot) !== 2 || access.getTotalSlotCount() < 2 || !event.entity.hasCuriosInventory()) throw Error('inventory')
 
-    const first = access.slotId(slot, 0)
-    const second = access.slotId(slot, 1)
+    let first = access.slotId(slot, 0)
+    let second = access.slotId(slot, 1)
     access.addPermanentSlotModifier(slot, first, 1, 'add_value')
     access.addTransientSlotModifier(slot, second, 1, 'add_value')
     if (access.getSlotCount(slot) !== 4) throw Error('two source slots')

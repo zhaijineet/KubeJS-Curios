@@ -23,7 +23,7 @@ ItemEvents.modification(event => {
     event.modify('minecraft:diamond', item => {
         item.wrapCurioCapability(builder => builder.canUnequip(() => false))
     })
-    const shared = CurioCapability.create().addAttribute('minecraft:generic.attack_speed', 'kubejs:glove', 0.3, 'add_multiplied_base')
+    let shared = CurioCapability.create().addAttribute('minecraft:generic.attack_speed', 'kubejs:glove', 0.3, 'add_multiplied_base')
     event.modify('minecraft:gold_ingot', item => item.wrapCurioCapability(shared))
     event.modify('minecraft:copper_ingot', item => item.setCurioCapability(shared))
     event.modify('minecraft:iron_ingot', item => {
